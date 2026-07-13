@@ -1,0 +1,50 @@
+<policies>
+    <inbound>
+        <base />
+
+        <!-- Document Intelligence backend -->
+        <set-backend-service base-url="${endpoint}" />
+
+        <!-- Rewrite frontend URL to Document Intelligence endpoint -->
+        <rewrite-uri template="documentintelligence/documentModels/${model_name}:analyze" />
+
+        <!-- Ensure api-version is always present -->
+        <set-query-parameter name="api-version" exists-action="override">
+            <value>${api_version}</value>
+        </set-query-parameter>
+
+        <set-header name="Ocp-Apim-Subscription-Key" exists-action="override">
+            <value>{{document-intelligence-key}}</value>
+        </set-header>
+
+    </inbound>
+
+    <backend>
+        <base />
+    </backend>
+
+    <outbound>
+    <base />
+
+        <choose>
+            <when condition="@(context.Response.StatusCode == 202)">
+                <set-variable name="operationLocation"
+                      value="@(context.Response.Headers.GetValueOrDefault("Operation-Location", ""))" />
+
+                <send-service-bus-message queue-name="${queue_name}" namespace="${namespace}">
+                        <payload>@((string)context.Variables["operationLocation"])</payload>
+                </send-service-bus-message>
+            </when>
+        </choose>
+
+    </outbound>
+    
+    <on-error>
+        <return-response>
+            <set-status code="500" reason="Policy Error" />
+            <set-body>@(context.LastError.Message)</set-body>
+        </return-response>
+    </on-error>
+
+</policies>
+
